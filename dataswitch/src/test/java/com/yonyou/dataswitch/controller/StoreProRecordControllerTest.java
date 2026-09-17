@@ -26,7 +26,7 @@ public class StoreProRecordControllerTest {
         //构造参数
         Map<String, Object> inputParams = new HashMap<>();
         Map<String,Object> indata = new HashMap<>();
-        indata.put("vproductbatch","SCDD20260416000001");
+        indata.put("vproductbatch","SCDD20260808000332");
         inputParams.put("indata", indata);
 
         try {
@@ -39,11 +39,10 @@ public class StoreProRecordControllerTest {
         //构造参数
         Map<String, Object> inputParams = new HashMap<>();
         Map<String,Object> indata = new HashMap<>();
-        indata.put("mocode","SCDD20260624000002");
+        indata.put("mocode","SCDD20260808000332");
         List<Map<String,Object>> productinfo = new ArrayList<>();
         Map<String,Object> productinfo1 = new HashMap<>();
-        productinfo1.put("product","060100415");
-        productinfo1.put("qty",0);
+        productinfo1.put("qty",125);
         productinfo.add(productinfo1);
 
         indata.put("productinfo", productinfo);

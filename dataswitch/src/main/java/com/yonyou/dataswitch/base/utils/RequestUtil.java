@@ -112,10 +112,10 @@ public class RequestUtil {
         }
 
         HttpGet get = new HttpGet(requestUrl + param);
-        log.info("requestUrl: {}", requestUrl + param);
+        //log.info("requestUrl: {}", requestUrl + param);
         String responseString = httpClient.execute(get, response -> EntityUtils.toString(response.getEntity()));
         get.releaseConnection();
-        log.info("responseString: {}", responseString);
+        //log.info("responseString: {}", responseString);
         return responseString;
     }
 
@@ -124,14 +124,14 @@ public class RequestUtil {
         CloseableHttpClient httpClient = getHttpClient();
         HttpPost post = new HttpPost(requestUrl);
         String paramsStr = JacksonUtils.toJSONString(params);
-        log.info("requestUrl: {}", requestUrl);
-        log.info("params: {}", paramsStr);
+        //log.info("requestUrl: {}", requestUrl);
+        //log.info("params: {}", paramsStr);
         assert paramsStr != null;
         StringEntity stringEntity = new StringEntity(paramsStr, ContentType.APPLICATION_JSON);
         post.setEntity(stringEntity);
         String responseString = httpClient.execute(post, response -> EntityUtils.toString(response.getEntity()));
         post.releaseConnection();
-        log.info("responseString: {}", responseString);
+        //log.info("responseString: {}", responseString);
         return responseString;
     }
 

@@ -46,10 +46,10 @@ public class TokenProviderImpl extends DataCenterUrlProviderImpl implements Open
         String cacheKey = buildCacheKey();
         Object cachedToken = redisTemplate.opsForValue().get(cacheKey);
         if (cachedToken != null) {
-            log.info("从Redis缓存加载token, tenantId={}", tenantId);
+            //log.info("从Redis缓存加载token, tenantId={}", tenantId);
             return (OpenApiAccessToken) cachedToken;
         }
-        log.debug("Redis中无缓存token, tenantId={}", tenantId);
+        //log.debug("Redis中无缓存token, tenantId={}", tenantId);
         return null;
     }
 
@@ -67,9 +67,9 @@ public class TokenProviderImpl extends DataCenterUrlProviderImpl implements Open
         long ttl = token.getExpiredAt() - System.currentTimeMillis();
         if (ttl > 0) {
             redisTemplate.opsForValue().set(cacheKey, token, ttl, TimeUnit.MILLISECONDS);
-            log.info("token已缓存到Redis, tenantId={}, ttl={}ms", tenantId, ttl);
+            //log.info("token已缓存到Redis, tenantId={}, ttl={}ms", tenantId, ttl);
         } else {
-            log.warn("token已过期，不进行缓存, tenantId={}", tenantId);
+            //log.warn("token已过期，不进行缓存, tenantId={}", tenantId);
         }
     }
 

@@ -130,6 +130,8 @@ public class ParamUtil {
             } else if ("pickingRequisition".equals(billnum)) {
                 // 出库申请单特殊处理--表头需要取表体的upcode字段
                 result = transPickingRequisitionListMap(result);
+            }else if("materialOut".equals(billnum)){
+                //材料出库单按原样处理
             }
             if(!"stockInfo".equals(billnum)) {
                 for (Map<String, Object> item : result) {

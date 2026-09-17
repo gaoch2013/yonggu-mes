@@ -18,6 +18,23 @@ public class RedisUtil {
     private RedisTemplate<String, Object> redisTemplate;
 
     // =============================common============================
+    public boolean tryLock(String lockKey, String requestId, long timeout, long lockDuration) {
+        Boolean result = redisTemplate.opsForValue().setIfAbsent(lockKey, requestId, timeout, TimeUnit.MILLISECONDS);
+        if (result != null && result) {
+            // 设置锁的过期时间，防止死锁
+            redisTemplate.expire(lockKey, lockDuration, TimeUnit.MILLISECONDS);
+            return true;
+        }
+        return false;
+    }
+    public boolean releaseLock(String lockKey, String requestId) {
+        Object currentValue = redisTemplate.opsForValue().get(lockKey);
+        if (requestId.equals(currentValue)) {
+            Boolean result = redisTemplate.delete(lockKey);
+            return result != null && result;
+        }
+        return false; // 如果不是持有锁的请求，则不进行删除操作
+    }
     /**
      * 指定缓存失效时间
      *

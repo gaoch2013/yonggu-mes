@@ -177,7 +177,7 @@ public class OthOutRecordController {
                 bodyParam.put("invaliddate", batchnodata.get("invaliddate"));
                 //货位 永固客户没有启用货位
                 //bodyParam.put("goodsposition","000001");
-                bodyParam.put("qty",childvo1.get("noutnum"));
+                    bodyParam.put("qty",childvo1.get("noutnum"));
                 //辅计量数量
                 BigDecimal qty = new BigDecimal(childvo1.get("noutnum").toString());
                 BigDecimal invExchRate = new BigDecimal(productdata.get("invExchRate").toString());

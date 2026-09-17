@@ -6,9 +6,11 @@ import java.time.LocalDate;
 import java.time.Instant;
 import com.yonyou.dataswitch.base.response.ApiDataPageResponse;
 import com.yonyou.dataswitch.base.utils.JacksonUtils;
+import com.yonyou.dataswitch.base.utils.RedisUtil;
 import com.yonyou.dataswitch.controller.util.ParamUtil;
 import com.yonyou.dataswitch.service.FinishedReportService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,6 +36,8 @@ public class FinishedReportController {
 
     @Resource
     ProductController productController;
+    @Autowired
+    private RedisUtil redisUtil;
 
     /**
      * @param inputParams 查询参数
@@ -161,83 +165,93 @@ public class FinishedReportController {
      * @return
      */
     private Map<String, Object> getSaveParams(Map<String, Object> params) throws Exception {
-        Map<String,Object> inputParams = ParamUtil.getindata(params);
+        Map<String, Object> inputParams = ParamUtil.getindata(params);
         //根据外系统传参构造保存参数
-        Map<String,Object> saveData = new HashMap<>();
-
+        Map<String, Object> saveData = new HashMap<>();
         //解析易加传入的保存参数
-        if(inputParams.containsKey("mocode") && inputParams.get("mocode") != null) {
-            Map<String,Object> saveParams = new HashMap<>();
-            saveParams.put("resubmitCheckKey", UUID.randomUUID().toString().replace("-", ""));
-            //查询生产订单条件
-            //Map<String,Object> queryinfo = (Map<String,Object>) inputParams.get("queryinfo");
-            //查生产订单数据，获取生产订单行id
-            Map<String, Object> qryParams = new HashMap<>();
-            Map<String, Object> qryParam = new HashMap<>();
-            qryParam.put("scddh", inputParams.get("mocode"));
-            qryParams.put("indata", qryParam);
-            String rtnInfo = productionOrderController.getProductionOrderInfo(qryParams);
-            Map<String, Object> resultMap = JacksonUtils.toMap(rtnInfo);
-            if(null!=resultMap && !CollectionUtils.isEmpty(resultMap)) {
-                Map<String, Object> dataMap = (Map<String, Object>) resultMap.get("data");
-                List<Map<String, Object>> datasMap = (List<Map<String, Object>>) dataMap.get("datas");
-                if(CollectionUtils.isEmpty(datasMap)){
-                    throw  new Exception(String.format("未查询到生产订单%s数据，请检查生产订单号是否正确或者状态是否已开工",inputParams.get("mocode")));
+        if (inputParams.containsKey("mocode") && inputParams.get("mocode") != null) {
+            //增加并发锁
+            String mocode = inputParams.get("mocode").toString();
+            String lockKey = "genFinishReport_" + mocode;
+            String requestId = UUID.randomUUID().toString().replace("-", "");
+            long timeout = 1000*30; // 30秒超时时间，防止无限期等待锁的释放 正常保存一笔完工报告不会超过5秒钟
+            long lockDuration = 1000*60; // 1分钟的锁持续时间，防止死锁
+            boolean isSuceess = redisUtil.tryLock(lockKey, requestId, timeout, lockDuration);
+            try {
+                if (!isSuceess) {
+                    throw new Exception("生产订单" + mocode + "的完工报告正在保存，请30秒后稍后...");
                 }
-                Map<String, Object> orderMap = (Map<String, Object>)datasMap.get(0).get("parentvo");
-                //计划完工数量（生产订单数量）
-                BigDecimal jhwgsl = new BigDecimal(orderMap.get("jhwgsl").toString());
-                //工厂编码
-                saveParams.put("orgCode", inputParams.get("orgCode"));
-                //交易类型 固定值取默认交易类型
-                saveParams.put("transTypeId", "RF001");
-                //单据日期
-                SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd");
-                saveParams.put("vouchdate", simpleDateFormat.format(new Date()));
-                //操作标识
-                saveParams.put("_status", "Insert");
-                //回写数量和批次信息
-                List<Map<String, Object>> bodyParams = new ArrayList<>();
-                if (inputParams.containsKey("productinfo") && inputParams.get("productinfo") != null) {
-                    Map<String, Object> bodyParam = new HashMap<>();
-                    List<Map<String, Object>> productinfos = (List<Map<String, Object>>) inputParams.get("productinfo");
-                    Map<String, Object> productinfo = productinfos.get(0);
-                    //产出类型 产成品
-                    bodyParam.put("productionType", "0");
-                    //来源单据产品行id
-                    bodyParam.put("sourceautoid",orderMap.get("bodyid"));
-                    //批次号
-                    bodyParam.put("batchNo",productinfo.get("batchno"));
-                    //先判断物料是否有效期管理，不是有效期管理的不能录生失效日期
-                    Map<String, Object> invinfo = getProductInfoByCode(orderMap.get("inv_code").toString());
-                    boolean expiryDateManage =false;
-                    if(invinfo.containsKey("expiryDateManage") && invinfo.get("expiryDateManage") != null) {
-                        expiryDateManage = (boolean) invinfo.get("expiryDateManage");
+                Map<String, Object> saveParams = new HashMap<>();
+                saveParams.put("resubmitCheckKey", requestId);
+                //查询生产订单条件
+                //Map<String,Object> queryinfo = (Map<String,Object>) inputParams.get("queryinfo");
+                //查生产订单数据，获取生产订单行id
+                Map<String, Object> qryParams = new HashMap<>();
+                Map<String, Object> qryParam = new HashMap<>();
+                qryParam.put("scddh", mocode);
+                qryParams.put("indata", qryParam);
+                String rtnInfo = productionOrderController.getProductionOrderInfo(qryParams);
+                Map<String, Object> resultMap = JacksonUtils.toMap(rtnInfo);
+                if (null != resultMap && !CollectionUtils.isEmpty(resultMap)) {
+                    Map<String, Object> dataMap = (Map<String, Object>) resultMap.get("data");
+                    List<Map<String, Object>> datasMap = (List<Map<String, Object>>) dataMap.get("datas");
+                    if (CollectionUtils.isEmpty(datasMap)) {
+                        throw new Exception(String.format("未查询到生产订单%s数据，请检查生产订单号是否正确或者状态是否已开工", inputParams.get("mocode")));
                     }
-                    if(expiryDateManage){
-                        //生效日期
-                        String strProduceDate = "";
-                        if(productinfo.containsKey("produceDate")) {
-                            strProduceDate = productinfo.get("produceDate").toString();
-                        }else{
-                            strProduceDate = simpleDateFormat.format(new Date());
+                    Map<String, Object> orderMap = (Map<String, Object>) datasMap.get(0).get("parentvo");
+                    //计划完工数量（生产订单数量）
+                    BigDecimal jhwgsl = new BigDecimal(orderMap.get("jhwgsl").toString());
+                    //工厂编码
+                    saveParams.put("orgCode", inputParams.get("orgCode"));
+                    //交易类型 固定值取默认交易类型
+                    saveParams.put("transTypeId", "RF001");
+                    //单据日期
+                    SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd");
+                    saveParams.put("vouchdate", simpleDateFormat.format(new Date()));
+                    //操作标识
+                    saveParams.put("_status", "Insert");
+                    //回写数量和批次信息
+                    List<Map<String, Object>> bodyParams = new ArrayList<>();
+                    if (inputParams.containsKey("productinfo") && inputParams.get("productinfo") != null) {
+                        Map<String, Object> bodyParam = new HashMap<>();
+                        List<Map<String, Object>> productinfos = (List<Map<String, Object>>) inputParams.get("productinfo");
+                        Map<String, Object> productinfo = productinfos.get(0);
+                        //产出类型 产成品
+                        bodyParam.put("productionType", "0");
+                        //来源单据产品行id
+                        bodyParam.put("sourceautoid", orderMap.get("bodyid"));
+                        //批次号
+                        bodyParam.put("batchNo", productinfo.get("batchno"));
+                        //先判断物料是否有效期管理，不是有效期管理的不能录生失效日期
+                        Map<String, Object> invinfo = getProductInfoByCode(orderMap.get("inv_code").toString());
+                        boolean expiryDateManage = false;
+                        if (invinfo.containsKey("expiryDateManage") && invinfo.get("expiryDateManage") != null) {
+                            expiryDateManage = (boolean) invinfo.get("expiryDateManage");
                         }
-                        bodyParam.put("produceDate",strProduceDate);
-                        //有效期至
-                        String expirationDate = "";
-                        if(productinfo.containsKey("expirationDate")) {
-                            expirationDate = productinfo.get("expirationDate").toString();
+                        if (expiryDateManage) {
+                            //生效日期
+                            String strProduceDate = "";
+                            if (productinfo.containsKey("produceDate")) {
+                                strProduceDate = productinfo.get("produceDate").toString();
+                            } else {
+                                strProduceDate = simpleDateFormat.format(new Date());
+                            }
+                            bodyParam.put("produceDate", strProduceDate);
+                            //有效期至
+                            String expirationDate = "";
+                            if (productinfo.containsKey("expirationDate")) {
+                                expirationDate = productinfo.get("expirationDate").toString();
 
-                        }else{
-                            //保质期单位 1=年，2=月，3=日
-                            String expireDateUnit = invinfo.get("expireDateUnit").toString();
-                            //保质期值
-                            int expireDateNo = Integer.parseInt(invinfo.get("expireDateNo").toString());
-                            //根据生产日期计算失效日期
-                            expirationDate = getExpirationDate(strProduceDate, expireDateUnit, expireDateNo);
+                            } else {
+                                //保质期单位 1=年，2=月，3=日
+                                String expireDateUnit = invinfo.get("expireDateUnit").toString();
+                                //保质期值
+                                int expireDateNo = Integer.parseInt(invinfo.get("expireDateNo").toString());
+                                //根据生产日期计算失效日期
+                                expirationDate = getExpirationDate(strProduceDate, expireDateUnit, expireDateNo);
+                            }
+                            bodyParam.put("expirationDate", expirationDate);
                         }
-                        bodyParam.put("expirationDate", expirationDate);
-                    }
 //                    else{
 //                        //2026-07-01 非效期管理的也传生效日期，失效日期=当天.试过了：传了ys也不接收
 //                        //生效日期
@@ -251,38 +265,43 @@ public class FinishedReportController {
 //                        bodyParam.put("expirationDate", simpleDateFormat.format(new Date()));
 //                    }
 
-                    //完工数量
-                    BigDecimal wgsl = new BigDecimal(productinfo.get("qty").toString());
-                    if(wgsl.compareTo(jhwgsl)>0){
-                        //如果完工数量>计划完工数量，则以计划完工数量传给完工报告，否则完工报告保存会校验完工数量超量
-                        wgsl = jhwgsl;
+                        //完工数量
+                        BigDecimal wgsl = new BigDecimal(productinfo.get("qty").toString());
+                        if (wgsl.compareTo(jhwgsl) > 0) {
+                            //如果完工数量>计划完工数量，则以计划完工数量传给完工报告，否则完工报告保存会校验完工数量超量
+                            wgsl = jhwgsl;
+                        }
+                        bodyParam.put("quantity", wgsl);
+                        //产品检验
+                        bodyParam.put("inspection", false);
+                        //库存组织 现阶段库存组织和工厂是一个
+                        bodyParam.put("orgCode", inputParams.get("orgCode"));
+                        //20260627:正式环境增加存量敏感特征
+                        if (orderMap.containsKey("freeCharacteristics")) {
+                            Map<String, Object> freeCharacteristics = (Map<String, Object>) orderMap.get("freeCharacteristics");
+                            freeCharacteristics.remove("id");
+                            freeCharacteristics.remove("pubts");
+                            freeCharacteristics.put("_status", "Insert");
+                            bodyParam.put("freeCharacteristics", freeCharacteristics);
+                        }
+                        //操作标识
+                        bodyParam.put("_status", "Insert");
+                        bodyParams.add(bodyParam);
+                    } else {
+                        throw new Exception("未传入保存参数productinfo");
                     }
-                    bodyParam.put("quantity",wgsl);
-                    //产品检验
-                    bodyParam.put("inspection",false);
-                    //库存组织 现阶段库存组织和工厂是一个
-                    bodyParam.put("orgCode",inputParams.get("orgCode"));
-                    //20260627:正式环境增加存量敏感特征
-                    if(orderMap.containsKey("freeCharacteristics")){
-                        Map<String, Object> freeCharacteristics = (Map<String, Object>) orderMap.get("freeCharacteristics");
-                        freeCharacteristics.remove("id");
-                        freeCharacteristics.remove("pubts");
-                        freeCharacteristics.put("_status",  "Insert");
-                        bodyParam.put("freeCharacteristics", freeCharacteristics);
-                    }
-                    //操作标识
-                    bodyParam.put("_status", "Insert");
-                    bodyParams.add(bodyParam);
+                    saveParams.put("finishedReportDetail", bodyParams);
+                    saveData.put("data", saveParams);
                 } else {
-                    throw new Exception("未传入保存参数productinfo");
+                    throw new Exception("未查询到生产订单数据");
                 }
-                saveParams.put("finishedReportDetail", bodyParams);
-                saveData.put("data", saveParams);
-            }else{
-                throw  new Exception("未查询到生产订单数据");
+            } catch (Exception e) {
+                throw new Exception("完工报告保存异常" + e.getMessage(), e);
+            } finally {
+                redisUtil.releaseLock(lockKey, requestId);
             }
-        }else{
-            throw  new Exception("未传入生产订单号");
+        } else {
+            throw new Exception("未传入生产订单号");
         }
         return saveData;
     }

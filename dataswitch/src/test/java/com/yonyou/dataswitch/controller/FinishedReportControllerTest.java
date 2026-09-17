@@ -26,14 +26,14 @@ public class FinishedReportControllerTest {
         //构造参数
         Map<String, Object> inputParams = new HashMap<>();
         Map<String, Object> orderInfo = new HashMap<>();
-        orderInfo.put("mocode", "SCDD20260701000003");
+        orderInfo.put("mocode", "SCDD20260812000001");
         orderInfo.put("orgCode", "1001");
         List<Map<String, Object>> list = new ArrayList<>();
         Map<String, Object> productinfo = new HashMap<>();
         //productinfo.put("product", "0006000005");
-        productinfo.put("qty", "599.90000");
-        productinfo.put("batchno", "5101GS");
-        productinfo.put("produceDate", "2026-07-01");
+        productinfo.put("qty", "10.00000");
+        productinfo.put("batchno", "234");
+        //productinfo.put("produceDate", "2026-07-01");
         //productinfo.put("expirationDate", "2027-06-27");
         list.add(productinfo);
         orderInfo.put("productinfo", list);

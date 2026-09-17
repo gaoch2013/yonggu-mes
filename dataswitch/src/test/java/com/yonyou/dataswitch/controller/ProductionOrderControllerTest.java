@@ -24,7 +24,7 @@ public class ProductionOrderControllerTest {
         //构造参数
         Map<String, Object> inputParams = new HashMap<>();
         Map<String, Object> indata = new HashMap<>();
-        indata.put("scddh", "SCDD20260701000001");
+        indata.put("scddh", "SCDD20260727000001");
         inputParams.put("indata", indata);
 
         try {
