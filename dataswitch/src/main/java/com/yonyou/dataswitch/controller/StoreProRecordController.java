@@ -57,7 +57,8 @@ public class StoreProRecordController {
                     map.put("id",tmpresult.get("id").toString());
                     Map<String, Object> detail =  storeProRecordService.detail(map);
                     if(!CollectionUtils.isEmpty(detail)){
-                        detail = ParamUtil.formatSingleData("storeProRecord", detail);
+                        //2026-12-11modify 产品入库单更新保存要传全量数据，少传字段可能导致回写不正确。
+                        //detail = ParamUtil.formatSingleData("storeProRecord", detail);
                         allDetails.add(detail);
                     }
                 }
@@ -116,8 +117,9 @@ public class StoreProRecordController {
         int retcount = 0;
         try {
             //先查列表数据
-            Map<String, Object> qryParams = getSaveParams(inputParams);
-            Map<String, Object> saveResult = storeProRecordService.save(qryParams);
+            Map<String, Object> saveParams = getSaveParams(inputParams);
+            log.info("saveStoreProRecordInfo--saveParams:{}",JacksonUtils.toJSONString(saveParams));
+            Map<String, Object> saveResult = storeProRecordService.save(saveParams);
             log.info("saveStoreProRecordInfo--saveresult:{}",JacksonUtils.toJSONString(saveResult));
             Map<String, Object> rtnMap = JacksonUtils.toMap(saveResult);
             if(!CollectionUtils.isEmpty(rtnMap) && rtnMap.get("failCount")!=null && rtnMap.get("failCount").toString().equals("1")){
@@ -167,21 +169,24 @@ public class StoreProRecordController {
         //根据外系统传参构造保存参数
         Map<String,Object> saveData = new HashMap<>();
         if(inputParams.containsKey("productinfo") && inputParams.get("productinfo") != null) {
-
-            Map<String,Object> parentvo = (Map<String,Object>) datasMap.get(0).get("parentvo");
+            //2026-12-11modify 产品入库单更新保存要传全量数据，少传字段可能导致回写不正确。
+            //Map<String,Object> parentvo = (Map<String,Object>) datasMap.get(0).get("parentvo");
+            Map<String,Object> parentvo = (Map<String,Object>) datasMap.get(0);
+            //2026-12-11modify 产品入库单更新保存要传全量数据，少传字段可能导致回写不正确。
             //构造材料出库单表头对象
-            Map<String,Object> saveParams = new HashMap<>();
-            //根据映射文件转换参数
-            Properties storeProRecordProps = ExchangeUtil.getProperty("storeProRecord.properties");
-            saveParams = ExchangeUtil.transMap(parentvo, storeProRecordProps);
+            //Map<String,Object> saveParams = new HashMap<>();
+            ////根据映射文件转换参数
+            //Properties storeProRecordProps = ExchangeUtil.getProperty("storeProRecord.properties");
+            //saveParams = ExchangeUtil.transMap(parentvo, storeProRecordProps);
             //幂等key
-            saveParams.put("resubmitCheckKey", UUID.randomUUID().toString().replace("-", ""));
+            parentvo.put("resubmitCheckKey", UUID.randomUUID().toString().replace("-", ""));
             //操作标识
-            saveParams.put("_status","Update");
+            parentvo.put("_status","Update");
 
             //构造产品入库单表体对象
-            List<Map<String,Object>> childvo = (List<Map<String,Object>>) parentvo.get("childrenvo");
-            List<Map<String,Object>> bodyParams = new ArrayList<>();
+            List<Map<String,Object>> childvo = (List<Map<String,Object>>) parentvo.get("storeProRecords");
+            //2026-12-11modify 产品入库单更新保存要传全量数据，少传字段可能导致回写不正确。
+            //List<Map<String,Object>> bodyParams = new ArrayList<>();
             //对现有产品入库单表体按物料编码匹配，匹配不到视为新增行
             List<Map<String, Object>> productinfo = (List<Map<String, Object>>) inputParams.get("productinfo");
             //传入的修改的信息只有一行，只有数量，不需要匹配，
@@ -225,14 +230,15 @@ public class StoreProRecordController {
                     //因为mes侧产品入库是1对1的，只会更新一次，所以不用加判断条件了直接传更新生产订单完工标识
                     params.put("isUpdateMO","1");
 
-                    Map<String,Object> bodyParam = new HashMap<>();
-                    //根据映射文件转换参数
-                    Properties storeProRecordDetailProps = ExchangeUtil.getProperty("storeProRecords.properties");
-                    bodyParam = ExchangeUtil.transMap(childvo1, storeProRecordDetailProps);
-                    //20260627:正式环境增加存量敏感特征
-                    if(childvo1.containsKey("storeProRecordsCharacteristics")){
-                        bodyParam.put("storeProRecordsCharacteristics", childvo1.get("storeProRecordsCharacteristics"));
-                    }
+                    //2026-12-11modify 产品入库单更新保存要传全量数据，少传字段可能导致回写不正确。
+                    //Map<String,Object> bodyParam = new HashMap<>();
+                    ////根据映射文件转换参数
+                    //Properties storeProRecordDetailProps = ExchangeUtil.getProperty("storeProRecords.properties");
+                    //bodyParam = ExchangeUtil.transMap(childvo1, storeProRecordDetailProps);
+                    ////20260627:正式环境增加存量敏感特征
+                    //if(childvo1.containsKey("storeProRecordsCharacteristics")){
+                    //    bodyParam.put("storeProRecordsCharacteristics", childvo1.get("storeProRecordsCharacteristics"));
+                    //}
                     //20260630:正式环境增加回写标识
                     if(childvo1.containsKey("storeProRecordsDefineCharacter")){
                         SimpleDateFormat date = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
@@ -245,22 +251,22 @@ public class StoreProRecordController {
                             defineCharacter.put("SFHC",  date.format(new Date())+"MES回传数量"+inputQuantity);
                             defineCharacter.put("_status","Update");
                         }
-                        bodyParam.put("storeProRecordsDefineCharacter", defineCharacter);
+                        childvo1.put("storeProRecordsDefineCharacter", defineCharacter);
                     }else{
                         Map<String, Object> defineCharacter = new HashMap<>();
                         SimpleDateFormat date = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
                         defineCharacter.put("SFHC",  date.format(new Date())+"MES回传数量"+inputQuantity);
                         defineCharacter.put("_status","Insert");
-                        bodyParam.put("storeProRecordsDefineCharacter", defineCharacter);
+                        childvo1.put("storeProRecordsDefineCharacter", defineCharacter);
                     }
-                    //操作标识
-                    bodyParam.put("_status","Update");
+                    ////操作标识
+                    //bodyParam.put("_status","Update");
                     //添加到表体列表
-                    bodyParams.add(bodyParam);
+                    //bodyParams.add(bodyParam);
                 //}
             //}
-            saveParams.put("storeProRecords", bodyParams);
-            saveData.put("data",saveParams);
+            ///saveParams.put("storeProRecords", bodyParams);
+            saveData.put("data",parentvo);
         }else{
             throw  new Exception("未传入保存参数productinfo");
         }

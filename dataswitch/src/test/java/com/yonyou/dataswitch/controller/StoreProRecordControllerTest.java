@@ -39,7 +39,7 @@ public class StoreProRecordControllerTest {
         //构造参数
         Map<String, Object> inputParams = new HashMap<>();
         Map<String,Object> indata = new HashMap<>();
-        indata.put("mocode","SCDD20260808000332");
+        indata.put("mocode","SCDD20260802000005");
         List<Map<String,Object>> productinfo = new ArrayList<>();
         Map<String,Object> productinfo1 = new HashMap<>();
         productinfo1.put("qty",125);
